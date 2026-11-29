@@ -83,6 +83,7 @@ from .protocol import (
     PROTOCOL_LEDENET_9BYTE,
     PROTOCOL_LEDENET_9BYTE_AUTO_ON,
     PROTOCOL_LEDENET_9BYTE_DIMMABLE_EFFECTS,
+    PROTOCOL_LEDENET_9BYTE_DIMMABLE_EFFECTS_NO_AUTO_ON,
     PROTOCOL_LEDENET_25BYTE,
     PROTOCOL_LEDENET_ADDRESSABLE_A1,
     PROTOCOL_LEDENET_ADDRESSABLE_A2,
@@ -104,6 +105,7 @@ from .protocol import (
     ProtocolLEDENET9Byte,
     ProtocolLEDENET9ByteAutoOn,
     ProtocolLEDENET9ByteDimmableEffects,
+    ProtocolLEDENET9ByteDimmableEffectsNoAutoOn,
     ProtocolLEDENET25Byte,
     ProtocolLEDENETAddressableA1,
     ProtocolLEDENETAddressableA2,
@@ -144,6 +146,7 @@ PROTOCOL_TYPES = (
     | ProtocolLEDENET9Byte
     | ProtocolLEDENET9ByteAutoOn
     | ProtocolLEDENET9ByteDimmableEffects
+    | ProtocolLEDENET9ByteDimmableEffectsNoAutoOn
     | ProtocolLEDENET25Byte
     | ProtocolLEDENETExtendedCustom
     | ProtocolLEDENETAddressableA1
@@ -189,6 +192,7 @@ PROTOCOL_NAME_TO_CLS = {
     PROTOCOL_LEDENET_9BYTE: ProtocolLEDENET9Byte,
     PROTOCOL_LEDENET_9BYTE_AUTO_ON: ProtocolLEDENET9ByteAutoOn,
     PROTOCOL_LEDENET_9BYTE_DIMMABLE_EFFECTS: ProtocolLEDENET9ByteDimmableEffects,
+    PROTOCOL_LEDENET_9BYTE_DIMMABLE_EFFECTS_NO_AUTO_ON: ProtocolLEDENET9ByteDimmableEffectsNoAutoOn,
     PROTOCOL_LEDENET_25BYTE: ProtocolLEDENET25Byte,
     PROTOCOL_LEDENET_EXTENDED_CUSTOM: ProtocolLEDENETExtendedCustom,
     PROTOCOL_LEDENET_ADDRESSABLE_A3: ProtocolLEDENETAddressableA3,
@@ -393,6 +397,7 @@ class LEDENETDevice:
         return self.protocol in (
             PROTOCOL_LEDENET_9BYTE,
             PROTOCOL_LEDENET_9BYTE_DIMMABLE_EFFECTS,
+            PROTOCOL_LEDENET_9BYTE_DIMMABLE_EFFECTS_NO_AUTO_ON,
         )
 
     @property
