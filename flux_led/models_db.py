@@ -40,6 +40,7 @@ from .protocol import (
     PROTOCOL_LEDENET_9BYTE,
     PROTOCOL_LEDENET_9BYTE_AUTO_ON,
     PROTOCOL_LEDENET_9BYTE_DIMMABLE_EFFECTS,
+    PROTOCOL_LEDENET_9BYTE_DIMMABLE_EFFECTS_NO_AUTO_ON,
     PROTOCOL_LEDENET_25BYTE,
     PROTOCOL_LEDENET_ADDRESSABLE_A1,
     PROTOCOL_LEDENET_ADDRESSABLE_A2,
@@ -85,6 +86,7 @@ MODEL_INFO_NAMES = {
     "ZG-LX-UART": "",  # Seen on UK xmas lights 0x33, fairy controller, and lytworx
     "ZG-BL-PWM": "",  # Seen on 40w Flood Light
     "ZG-BL-UFO": "",  # Seen on Surplife outdoor permanent lighting 0xB6
+    "ZG-BL-YS": "",  # Seen on 0x07 Controller RGBCW (AK001-ZJ21413)
     "ZG-ZW2": "",  # seen on 0x97 socket
     "ZGIR44": "44 Key IR",
     "IR_ZG": "IR",
@@ -754,10 +756,12 @@ MODELS = [
         model_num=0x07,
         # "AK001-ZJ2101" == v1.06
         # "AK001-ZJ2146" == v2.06 has RF remote support
-        models=["AK001-ZJ2101", "AK001-ZJ2146"],
+        # "AK001-ZJ21413" == v3.598 (ZG-BL-YS), requires explicit turn-on
+        models=["AK001-ZJ2101", "AK001-ZJ2146", "AK001-ZJ21413"],
         description="Controller RGBCW",
         always_writes_white_and_colors=False,  # Formerly rgbwprotocol
         protocols=[
+            MinVersionProtocol(3, PROTOCOL_LEDENET_9BYTE_DIMMABLE_EFFECTS_NO_AUTO_ON),
             MinVersionProtocol(2, PROTOCOL_LEDENET_9BYTE_DIMMABLE_EFFECTS),
             MinVersionProtocol(0, PROTOCOL_LEDENET_9BYTE),
         ],

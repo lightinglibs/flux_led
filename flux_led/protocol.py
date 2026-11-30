@@ -86,6 +86,9 @@ PROTOCOL_LEDENET_ORIGINAL_CCT = "LEDENET_ORIGINAL_CCT"
 PROTOCOL_LEDENET_9BYTE = "LEDENET"
 PROTOCOL_LEDENET_9BYTE_AUTO_ON = "LEDENET_AUTO_ON"
 PROTOCOL_LEDENET_9BYTE_DIMMABLE_EFFECTS = "LEDENET_DIMMABLE_EFFECTS"
+PROTOCOL_LEDENET_9BYTE_DIMMABLE_EFFECTS_NO_AUTO_ON = (
+    "LEDENET_DIMMABLE_EFFECTS_NO_AUTO_ON"
+)
 PROTOCOL_LEDENET_SOCKET = "LEDENET_SOCKET"
 PROTOCOL_LEDENET_8BYTE = "LEDENET_8BYTE"  # Previously was called None
 PROTOCOL_LEDENET_8BYTE_AUTO_ON = "LEDENET_8BYTES_AUTO_ON"
@@ -1428,6 +1431,25 @@ class ProtocolLEDENET9ByteDimmableEffects(ProtocolLEDENET9ByteAutoOn):
         """The bytes to send for a preset pattern."""
         delay = utils.speedToDelay(speed)
         return self.construct_message(bytearray([0x38, pattern, delay, brightness]))
+
+
+class ProtocolLEDENET9ByteDimmableEffectsNoAutoOn(ProtocolLEDENET9ByteDimmableEffects):
+    """9-byte dimmable effects protocol that requires an explicit turn-on command.
+
+    Some newer controllers (e.g. 0x07 v3 / AK001-ZJ21413) physically light up
+    when sent a 0x31 levels packet while off, but leave power_state at 0x24
+    (OFF) unless an explicit 0x71 0x23 turn-on command is sent.
+    """
+
+    @property
+    def requires_turn_on(self) -> bool:
+        """If True the device must be turned on before setting level/patterns/modes."""
+        return True
+
+    @property
+    def name(self) -> str:
+        """The name of the protocol."""
+        return PROTOCOL_LEDENET_9BYTE_DIMMABLE_EFFECTS_NO_AUTO_ON
 
 
 class ProtocolLEDENET25Byte(ProtocolLEDENET9Byte):

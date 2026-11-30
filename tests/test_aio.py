@@ -32,6 +32,8 @@ from flux_led.protocol import (
     PROTOCOL_LEDENET_8BYTE_AUTO_ON,
     PROTOCOL_LEDENET_8BYTE_DIMMABLE_EFFECTS,
     PROTOCOL_LEDENET_9BYTE,
+    PROTOCOL_LEDENET_9BYTE_DIMMABLE_EFFECTS,
+    PROTOCOL_LEDENET_9BYTE_DIMMABLE_EFFECTS_NO_AUTO_ON,
     PROTOCOL_LEDENET_25BYTE,
     PROTOCOL_LEDENET_ADDRESSABLE_CHRISTMAS,
     PROTOCOL_LEDENET_EXTENDED_CUSTOM,
@@ -1462,6 +1464,8 @@ async def test_0x07_device_wiring(mock_aio_protocol, caplog: pytest.LogCaptureFi
     assert light.operating_modes == ["RGB&CCT", "RGB/CCT"]
     assert light.wiring == "CBRGW"
     assert light.wiring_num == 12
+    assert light.protocol == PROTOCOL_LEDENET_9BYTE_DIMMABLE_EFFECTS
+    assert light.requires_turn_on is False
     assert light.wirings == [
         "RGBCW",
         "GRBCW",
@@ -1479,6 +1483,34 @@ async def test_0x07_device_wiring(mock_aio_protocol, caplog: pytest.LogCaptureFi
         "WCGRB",
         "WCBRG",
     ]
+
+
+@pytest.mark.asyncio
+async def test_0x07_v3_requires_turn_on(mock_aio_protocol):
+    """Test 0x07 v3 (AK001-ZJ21413 / ZG-BL-YS) requires explicit turn-on."""
+    light = AIOWifiLedBulb("192.168.1.239")
+
+    def _updated_callback(*args, **kwargs):
+        pass
+
+    task = asyncio.create_task(light.async_setup(_updated_callback))
+    _transport, _protocol = await mock_aio_protocol()
+    # Captured state response from AK001-ZJ21413 (model 0x07, version 3)
+    light._aio_protocol.data_received(
+        b"\x81\x07\x24\x61\x15\x34\xb7\x00\xff\xc1\x03\x00\x5a\x2a"
+    )
+    await task
+    assert light.model_num == 0x07
+    assert light.version_num == 3
+    assert light.protocol == PROTOCOL_LEDENET_9BYTE_DIMMABLE_EFFECTS_NO_AUTO_ON
+    assert light.requires_turn_on is True
+    assert light.dimmable_effects is True
+    assert light._rgbwwprotocol is True
+    assert light.is_on is False
+    assert light.operating_mode == "RGB&CCT"
+    assert light.wiring == "RGBCW"
+    assert light.rgb == (183, 0, 255)
+    assert light.warm_white == 193
 
 
 @pytest.mark.asyncio
