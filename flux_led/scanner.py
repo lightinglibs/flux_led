@@ -161,7 +161,8 @@ def _process_remote_access_message(data: FluxLEDDiscovery, decoded_data: str) ->
 class BulbScanner:
     DISCOVERY_PORT = 48899
     BROADCAST_FREQUENCY = 6  # At least 6 for 0xA1 models
-    RESPONSE_SIZE = 64
+    # G40 appends a 32-character identifier. Windows rejects truncated UDP reads.
+    RESPONSE_SIZE = 128
     DISCOVER_MESSAGE = b"HF-A11ASSISTHREAD"
     VERSION_MESSAGE = b"AT+LVER\r"
     REMOTE_ACCESS_MESSAGE = b"AT+SOCKB\r"

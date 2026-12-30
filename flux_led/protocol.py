@@ -97,6 +97,7 @@ PROTOCOL_LEDENET_CCT = "LEDENET_CCT"
 PROTOCOL_LEDENET_CCT_WRAPPED = "LEDENET_CCT_WRAPPED"
 PROTOCOL_LEDENET_ADDRESSABLE_CHRISTMAS = "LEDENET_CHRISTMAS"
 PROTOCOL_LEDENET_25BYTE = "LEDENET_25_BYTE"
+PROTOCOL_LEDENET_EXTENDED_RGB = "LEDENET_EXTENDED_RGB"
 PROTOCOL_LEDENET_EXTENDED_CUSTOM = "LEDENET_EXTENDED_CUSTOM"
 
 TRANSITION_BYTES = {
@@ -484,6 +485,12 @@ class ProtocolBase:
         If the response is unknown, we assume the response is
         a complete message since we have no way of knowing otherwise.
         """
+        # Wait for the model byte before deciding the extended frame length.
+        if data == b"\xea" or data.startswith(b"\xea\x81"):
+            if len(data) < 5:
+                return 5
+            if data[4] == 0x6B:
+                return LEDENET_EXTENDED_STATE_RESPONSE_LEN
         if data[0] == OUTER_MESSAGE_FIRST_BYTE:  # This is a wrapper message
             if len(data) < OUTER_MESSAGE_WRAPPER_START_LEN:
                 return OUTER_MESSAGE_WRAPPER_START_LEN
@@ -1679,6 +1686,69 @@ class ProtocolLEDENETExtendedCustom(ProtocolLEDENET25Byte):
         if not self.is_valid_extended_state_response(raw_state):
             return None
         return raw_state[LEDENET_EXTENDED_STATE_LED_COUNT_POS]
+
+
+class ProtocolLEDENETExtendedRGB(ProtocolLEDENETExtendedCustom):
+    """G40 supports solid RGB or one independently dimmable white channel."""
+
+    @property
+    def name(self) -> str:
+        return PROTOCOL_LEDENET_EXTENDED_RGB
+
+    def is_valid_extended_state_response(self, raw_state: bytes | bytearray) -> bool:
+        return (
+            len(raw_state) == self.state_response_length
+            and raw_state[:2] == b"\xea\x81"
+            and raw_state[4] == 0x6B
+        )
+
+    def extended_state_to_state(self, raw_state: bytes | bytearray) -> bytes:
+        if not self.is_valid_extended_state_response(raw_state):
+            return b""
+        # In uniform fill mode the G40 reports a single white percentage.
+        white = 0
+        if raw_state[7] == 0x24 and raw_state[15] <= 100:
+            white = round(raw_state[15] * 255 / 100)
+        return self._extended_state_to_state(raw_state, 0, white, raw_state[8])
+
+    def construct_levels_change(
+        self,
+        persist: int,
+        red: int | None,
+        green: int | None,
+        blue: int | None,
+        warm_white: int | None,
+        cool_white: int | None,
+        write_mode: LevelWriteMode | int,
+    ) -> list[bytearray]:
+        # The caller mirrors a single white value into both white arguments.
+        if cool_white and cool_white != warm_white:
+            raise ValueError("G40 has no separate cool white control")
+        if warm_white is not None and not (red or green or blue):
+            # B1 flickers. E1 22 fills all 20 segments with the same white.
+            level = round(warm_white * 100 / 255)
+            inner = bytearray([0xE1, 0x22, 0, 0, 0, 0, 20])
+            inner.extend([0, 100, 0, 0, level] * 20)
+            return [
+                self.construct_wrapped_message(
+                    inner, inner_pre_constructed=True, version=0x02
+                )
+            ]
+        if warm_white or None in (red, green, blue):
+            raise ValueError("G40 requires RGB or white")
+        return super().construct_levels_change(
+            persist, red, green, blue, None, None, self.level_write_modes.COLORS
+        )
+
+    def construct_preset_pattern(
+        self, pattern: int, speed: int, brightness: int
+    ) -> bytearray:
+        raise ValueError("G40 presets are unverified")
+
+    def construct_custom_effect(
+        self, rgb_list: list[tuple[int, int, int]], speed: int, transition_type: str
+    ) -> bytearray:
+        raise ValueError("G40 custom effects are unverified")
 
 
 class ProtocolLEDENETAddressableBase(ProtocolLEDENET9Byte):
