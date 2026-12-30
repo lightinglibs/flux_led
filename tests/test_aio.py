@@ -4346,6 +4346,9 @@ async def test_brilliant_g40(mock_aio_protocol):
     transport.write.reset_mock()
     with pytest.raises(ValueError, match="cool white"):
         await light.async_set_levels(w2=128)
+    # Partial RGB reaches the protocol guard, unlike mixed RGB and white.
+    with pytest.raises(ValueError, match="G40 requires RGB or white"):
+        await light.async_set_levels(r=128, g=0)
     with pytest.raises(ValueError, match="RGB"):
         await light.async_set_levels(128, 0, 0, w=128)
     with pytest.raises(ValueError, match="presets"):
