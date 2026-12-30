@@ -1689,7 +1689,7 @@ class ProtocolLEDENETExtendedCustom(ProtocolLEDENET25Byte):
 
 
 class ProtocolLEDENETExtendedRGB(ProtocolLEDENETExtendedCustom):
-    """G40 shares extended framing and RGB writes, but not B6 white or effects."""
+    """G40 supports solid RGB or one independently dimmable white channel."""
 
     @property
     def name(self) -> str:
@@ -1705,7 +1705,11 @@ class ProtocolLEDENETExtendedRGB(ProtocolLEDENETExtendedCustom):
     def extended_state_to_state(self, raw_state: bytes | bytearray) -> bytes:
         if not self.is_valid_extended_state_response(raw_state):
             return b""
-        return self._extended_state_to_state(raw_state, 0, 0, raw_state[8])
+        # In uniform fill mode the G40 reports a single white percentage.
+        white = 0
+        if raw_state[7] == 0x24 and raw_state[15] <= 100:
+            white = round(raw_state[15] * 255 / 100)
+        return self._extended_state_to_state(raw_state, 0, white, raw_state[8])
 
     def construct_levels_change(
         self,
@@ -1717,8 +1721,21 @@ class ProtocolLEDENETExtendedRGB(ProtocolLEDENETExtendedCustom):
         cool_white: int | None,
         write_mode: LevelWriteMode | int,
     ) -> list[bytearray]:
-        if warm_white or cool_white or None in (red, green, blue):
-            raise ValueError("G40 only supports RGB writes")
+        # The caller mirrors a single white value into both white arguments.
+        if cool_white and cool_white != warm_white:
+            raise ValueError("G40 has no separate cool white control")
+        if warm_white is not None and not (red or green or blue):
+            # B1 flickers. E1 22 fills all 20 segments with the same white.
+            level = round(warm_white * 100 / 255)
+            inner = bytearray([0xE1, 0x22, 0, 0, 0, 0, 20])
+            inner.extend([0, 100, 0, 0, level] * 20)
+            return [
+                self.construct_wrapped_message(
+                    inner, inner_pre_constructed=True, version=0x02
+                )
+            ]
+        if warm_white or None in (red, green, blue):
+            raise ValueError("G40 requires RGB or white")
         return super().construct_levels_change(
             persist, red, green, blue, None, None, self.level_write_modes.COLORS
         )

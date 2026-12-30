@@ -4317,7 +4317,7 @@ async def test_brilliant_g40(mock_aio_protocol):
     assert light.protocol == PROTOCOL_LEDENET_EXTENDED_RGB
     assert light.led_count == 25
     assert light.is_on
-    assert light.color_modes == {COLOR_MODE_RGB}
+    assert light.color_modes == {COLOR_MODE_RGB, COLOR_MODE_DIM}
     assert light.rgb == (255, 0, 0)
     assert not light.supports_extended_custom_effects
     assert not light.effect_list
@@ -4344,13 +4344,54 @@ async def test_brilliant_g40(mock_aio_protocol):
     assert light.rgb == (0, 124, 0)
     assert light.brightness == 124
     transport.write.reset_mock()
+    with pytest.raises(ValueError, match="cool white"):
+        await light.async_set_levels(w2=128)
     with pytest.raises(ValueError, match="RGB"):
-        await light.async_set_levels(w=128, w2=0)
+        await light.async_set_levels(128, 0, 0, w=128)
     with pytest.raises(ValueError, match="presets"):
         await light.async_set_preset_pattern(0x25, 50)
     with pytest.raises(ValueError, match="custom effects"):
         await light.async_set_custom_pattern([(0, 255, 0)], 50, "gradual")
     transport.write.assert_not_called()
+    await light.async_stop()
+
+
+@pytest.mark.asyncio
+async def test_brilliant_g40_white(mock_aio_protocol):
+    """Exercise a real white fill, dimming, and switching back to RGB."""
+    light = AIOWifiLedBulb("192.0.2.1")
+    task = asyncio.create_task(light.async_setup(lambda: None))
+    transport, protocol = await mock_aio_protocol()
+    protocol.data_received(
+        bytes.fromhex("ea8101006b0923240164f000000000310c0019ffffffff01000003")
+    )
+    await task
+    assert light.color_mode == COLOR_MODE_DIM
+    assert light.warm_white == light.brightness == 125
+    assert light.rgb == (0, 0, 0)
+    await light.async_set_brightness(38)
+    msg = transport.write.call_args.args[0]
+    assert msg[:7] == bytes.fromhex("b0b1b2b3000102")
+    assert msg[8:17] == bytes.fromhex("006be1220000000014")
+    assert msg[17:-1] == bytes.fromhex("006400000f") * 20
+    assert msg[-1] == sum(msg[:-1]) % 256
+    light._transition_complete_time = 0
+    protocol.data_received(
+        bytes.fromhex("ea8101006b0923240164f0000000000e0c0019ffffffff01000003")
+    )
+    assert light.brightness == 36
+    await light.async_set_levels(0, 0, 204)
+    assert light.color_mode == COLOR_MODE_RGB
+    assert not light.white_active
+    await light.async_set_levels(w=230)
+    assert light.color_mode == COLOR_MODE_DIM
+    assert transport.write.call_args.args[0][17:-1] == bytes.fromhex("006400005a") * 20
+    light._transition_complete_time = 0
+    protocol.data_received(
+        bytes.fromhex("ea8101006b0924240164f000000000590c0019ffffffff01000003")
+    )
+    assert not light.is_on
+    assert light.brightness == 227
     await light.async_stop()
 
 

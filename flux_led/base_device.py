@@ -630,6 +630,8 @@ class LEDENETDevice:
     @property
     def warm_white(self) -> int:
         assert self.raw_state is not None
+        if self.protocol == PROTOCOL_LEDENET_EXTENDED_RGB:
+            return self.raw_state.warm_white
         return self.raw_state.warm_white if self._rgbwwprotocol else 0
 
     @property
@@ -754,7 +756,7 @@ class LEDENETDevice:
         if self.device_type == DeviceType.Switch:
             return MODE_SWITCH
         if self.protocol == PROTOCOL_LEDENET_EXTENDED_RGB:
-            return MODE_COLOR
+            return MODE_WW if self.white_active else MODE_COLOR
         if pattern_code in (0x41, 0x61):
             if self.color_mode in {COLOR_MODE_DIM, COLOR_MODE_CCT}:
                 return MODE_WW
