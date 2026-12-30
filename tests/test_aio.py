@@ -35,6 +35,7 @@ from flux_led.protocol import (
     PROTOCOL_LEDENET_25BYTE,
     PROTOCOL_LEDENET_ADDRESSABLE_CHRISTMAS,
     PROTOCOL_LEDENET_EXTENDED_CUSTOM,
+    PROTOCOL_LEDENET_EXTENDED_RGB,
     PROTOCOL_LEDENET_ORIGINAL,
     LEDENETRawState,
     PowerRestoreState,
@@ -4299,6 +4300,79 @@ async def test_setup_0x35_with_version_num_10(
         )
     )
     assert light.white_active is True
+
+
+@pytest.mark.asyncio
+async def test_brilliant_g40(mock_aio_protocol):
+    """G40 uses extended state but has distinct capabilities from Surplife."""
+    light = AIOWifiLedBulb("192.0.2.1")
+    task = asyncio.create_task(light.async_setup(lambda: None))
+    transport, protocol = await mock_aio_protocol()
+    frame = bytes.fromhex("ea8101006b0923660164f0b46464ff000c0019ffffffff01000003")
+    protocol.data_received(frame[:1])
+    protocol.data_received(frame[1:21])
+    protocol.data_received(frame[21:])
+    await task
+    assert light.model_num == 0x6B
+    assert light.protocol == PROTOCOL_LEDENET_EXTENDED_RGB
+    assert light.led_count == 25
+    assert light.is_on
+    assert light.color_modes == {COLOR_MODE_RGB}
+    assert light.rgb == (255, 0, 0)
+    assert not light.supports_extended_custom_effects
+    assert not light.effect_list
+    assert not light.microphone
+
+    assert light._protocol.construct_state_change(False) == bytes.fromhex("71240fa4")
+    assert light._protocol.construct_state_change(True) == bytes.fromhex("71230fa3")
+    await light.async_set_levels(0, 204, 0)
+    assert transport.write.call_args.args[0][10:19] == bytes.fromhex(
+        "e00100a13c64500000"
+    )
+    light._transition_complete_time = 0
+    # The controller still reports its last app HSV after a local RGB write.
+    off = bytes.fromhex("ea8101006b0924256e64f0b46464ff000c0019ffffffff01000003")
+    protocol.data_received(off)
+    assert not light.is_on
+    assert light.rgb == (0, 204, 0)
+    assert light.brightness == 204
+    assert light.effect is None
+    # Two replies can arrive in one TCP read. The last one is authoritative.
+    app = bytes.fromhex("ea8101006b0923256664f03c6431ff000c0019ffffffff01000003")
+    protocol.data_received(off + app)
+    assert light.is_on
+    assert light.rgb == (0, 124, 0)
+    assert light.brightness == 124
+    transport.write.reset_mock()
+    with pytest.raises(ValueError, match="RGB"):
+        await light.async_set_levels(w=128, w2=0)
+    with pytest.raises(ValueError, match="presets"):
+        await light.async_set_preset_pattern(0x25, 50)
+    with pytest.raises(ValueError, match="custom effects"):
+        await light.async_set_custom_pattern([(0, 255, 0)], 50, "gradual")
+    transport.write.assert_not_called()
+    await light.async_stop()
+
+
+@pytest.mark.asyncio
+async def test_brilliant_g40_dimming(mock_aio_protocol):
+    """Dim the commanded blue even when a poll still reports app green."""
+    light = AIOWifiLedBulb("192.0.2.1")
+    task = asyncio.create_task(light.async_setup(lambda: None))
+    transport, protocol = await mock_aio_protocol()
+    frame = bytes.fromhex("ea8101006b0923256e64f03c6431ff000c0019ffffffff01000003")
+    protocol.data_received(frame)
+    await task
+    assert light.rgb == (0, 124, 0)
+    await light.async_set_levels(0, 0, 204)
+    light._transition_complete_time = 0
+    protocol.data_received(frame)
+    await light.async_set_brightness(80)
+    assert transport.write.call_args.args[0][10:19] == bytes.fromhex(
+        "e00100a178641f0000"
+    )
+    assert light.rgb == (0, 0, 80)
+    await light.async_stop()
 
 
 @pytest.mark.asyncio

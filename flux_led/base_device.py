@@ -91,6 +91,7 @@ from .protocol import (
     PROTOCOL_LEDENET_CCT,
     PROTOCOL_LEDENET_CCT_WRAPPED,
     PROTOCOL_LEDENET_EXTENDED_CUSTOM,
+    PROTOCOL_LEDENET_EXTENDED_RGB,
     PROTOCOL_LEDENET_ORIGINAL,
     PROTOCOL_LEDENET_ORIGINAL_CCT,
     PROTOCOL_LEDENET_ORIGINAL_RGBW,
@@ -112,6 +113,7 @@ from .protocol import (
     ProtocolLEDENETCCT,
     ProtocolLEDENETCCTWrapped,
     ProtocolLEDENETExtendedCustom,
+    ProtocolLEDENETExtendedRGB,
     ProtocolLEDENETOriginal,
     ProtocolLEDENETOriginalCCT,
     ProtocolLEDENETOriginalRGBW,
@@ -191,6 +193,7 @@ PROTOCOL_NAME_TO_CLS = {
     PROTOCOL_LEDENET_9BYTE_DIMMABLE_EFFECTS: ProtocolLEDENET9ByteDimmableEffects,
     PROTOCOL_LEDENET_25BYTE: ProtocolLEDENET25Byte,
     PROTOCOL_LEDENET_EXTENDED_CUSTOM: ProtocolLEDENETExtendedCustom,
+    PROTOCOL_LEDENET_EXTENDED_RGB: ProtocolLEDENETExtendedRGB,
     PROTOCOL_LEDENET_ADDRESSABLE_A3: ProtocolLEDENETAddressableA3,
     PROTOCOL_LEDENET_ADDRESSABLE_A2: ProtocolLEDENETAddressableA2,
     PROTOCOL_LEDENET_ADDRESSABLE_A1: ProtocolLEDENETAddressableA1,
@@ -632,6 +635,8 @@ class LEDENETDevice:
     @property
     def effect_list(self) -> list[str]:
         """Return the list of available effects."""
+        if self.protocol == PROTOCOL_LEDENET_EXTENDED_RGB:
+            return []
         effects: Iterable[str] = []
         protocol = self.protocol
         if protocol in OLD_EFFECTS_PROTOCOLS:
@@ -658,12 +663,16 @@ class LEDENETDevice:
         """Return the current effect."""
         if self.protocol in CHRISTMAS_EFFECTS_PROTOCOLS:
             return self._named_effect
+        if self.protocol == PROTOCOL_LEDENET_EXTENDED_RGB:
+            return None
         return PATTERN_CODE_TO_EFFECT.get(self.preset_pattern_num, self._named_effect)
 
     @property
     def _named_effect(self) -> str | None:
         """Returns the named effect."""
         assert self.raw_state is not None
+        if self.protocol == PROTOCOL_LEDENET_EXTENDED_RGB:
+            return None
         mode = self.raw_state.mode
         pattern_code = self.preset_pattern_num
         protocol = self.protocol
@@ -744,6 +753,8 @@ class LEDENETDevice:
         pattern_code = self.raw_state.preset_pattern
         if self.device_type == DeviceType.Switch:
             return MODE_SWITCH
+        if self.protocol == PROTOCOL_LEDENET_EXTENDED_RGB:
+            return MODE_COLOR
         if pattern_code in (0x41, 0x61):
             if self.color_mode in {COLOR_MODE_DIM, COLOR_MODE_CCT}:
                 return MODE_WW
@@ -836,6 +847,16 @@ class LEDENETDevice:
             transition_states |= CHANNEL_STATES
         if now_time < self._preset_pattern_transition_complete_time:
             transition_states.add("preset_pattern")
+
+        # In G40 mode 25/6e the controller echoes the previous app HSV even
+        # after successful RGB writes. Preserve our last levels across polls.
+        if (
+            self.protocol == PROTOCOL_LEDENET_EXTENDED_RGB
+            and self.raw_state is not None
+            and raw_state.preset_pattern == 0x25
+            and raw_state.mode == 0x6E
+        ):
+            transition_states |= CHANNEL_STATES
 
         if transition_states:
             self._replace_raw_state(

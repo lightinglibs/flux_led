@@ -38,6 +38,7 @@ from flux_led.protocol import (
     PROTOCOL_LEDENET_ORIGINAL_CCT,
     PROTOCOL_LEDENET_SOCKET,
 )
+from flux_led.scanner import BulbScanner
 from flux_led.utils import (
     color_temp_to_white_levels,
     rgbcw_brightness,
@@ -52,6 +53,24 @@ from flux_led.utils import (
 )
 
 LEDENET_STATE_QUERY = b"\x81\x8a\x8b\x96"
+
+
+def test_brilliant_g40_discovery():
+    """Distinguish G40 from B6 despite the same discovery model string."""
+    scanner = BulbScanner()
+    address = ("192.0.2.100", 48899)
+    packet = b"192.0.2.100,020000000001,AK001-ZJ21413," + b"0" * 32
+    assert len(packet) <= scanner.RESPONSE_SIZE
+    responses = {}
+    scanner._process_response(packet, address, None, responses)
+    scanner._process_response(
+        b"+ok=6B_66_20260629_ZG-BL-SBL-01\r", address, None, responses
+    )
+    info = responses[address[0]]
+    assert info["model_num"] == 0x6B
+    assert info["version_num"] == 0x66
+    assert info["firmware_date"] == datetime.date(2026, 6, 29)
+    assert "G40" in info["model_description"]
 
 
 class TestLight(unittest.TestCase):
@@ -1422,6 +1441,29 @@ class TestLight(unittest.TestCase):
 
         light.set_effect("colorloop", 50, 50)
         self.assertEqual(mock_send.call_args, mock.call(bytearray(b"8%\x102\x9f")))
+
+    @patch("flux_led.WifiLedBulb._send_msg")
+    @patch("flux_led.WifiLedBulb._read_msg")
+    @patch("flux_led.WifiLedBulb.connect")
+    def test_brilliant_g40_sync(self, mock_connect, mock_read, mock_send):
+        """Read the complete 27-byte G40 response on the sync path."""
+        frame = bytearray.fromhex(
+            "ea8101006b0923660164f0b46464ff000c0019ffffffff01000003"
+        )
+        mock_read.side_effect = [frame[:2], frame[2:]]
+        light = flux_led.WifiLedBulb("192.0.2.1")
+        assert mock_read.call_args_list == [mock.call(2), mock.call(25)]
+        assert light.is_on
+        assert "G40" in light.model
+        assert light.led_count == 25
+        assert light.rgb == (255, 0, 0)
+        assert light.raw_state.version_number == 9
+        assert not light.process_state_response(frame[:-1])
+        assert light._protocol.extended_state_to_state(frame[:-1]) == b""
+        other = frame.copy()
+        other[4] = 0xB6
+        assert not light.process_state_response(other)
+        assert light.model_num == 0x6B
 
     @patch("flux_led.WifiLedBulb._send_msg")
     @patch("flux_led.WifiLedBulb._read_msg")
