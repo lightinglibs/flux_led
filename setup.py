@@ -30,7 +30,7 @@ dev_requirements = [
 
 requirements = [
     "webcolors",
-    "async_timeout>=3.0.0",
+    "async_timeout>=3.0.0; python_version < '3.11'",
 ]
 
 
